@@ -23,9 +23,11 @@ OldBeep_CFLAGS = -fobjc-arc -ISources -Wno-deprecated-declarations
 ifneq ($(wildcard vendor/ZBarSDK/libzbar.a),)
 OldBeep_CFLAGS += -DOB_HAS_ZBAR -Ivendor/ZBarSDK/Headers
 OldBeep_LDFLAGS += -Lvendor/ZBarSDK -lzbar -liconv
-# libzbar (2011) uses _objc_empty_vtable: iOS 6 has it, but the 10.3 SDK stubs
-# do not list it, so let dyld resolve it on the device.
-OldBeep_LDFLAGS += -Wl,-U,__objc_empty_vtable
+# libzbar (2011) uses symbols that iOS 6 exports but the 10.3 SDK stubs don't
+# list (they only name the _platform_* variants), so let dyld resolve them on
+# the device.
+OB_ZBAR_DYNAMIC = _objc_empty_vtable memchr memcmp memcpy memmove memset strchr strncmp
+OldBeep_LDFLAGS += $(foreach s,$(OB_ZBAR_DYNAMIC),-Wl,-U,_$(s))
 OldBeep_FRAMEWORKS += AVFoundation CoreMedia CoreVideo
 endif
 
