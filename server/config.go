@@ -13,9 +13,8 @@ import (
 )
 
 // Config comes from config.yml (created with defaults on first start).
-// The Beeper login normally isn't in here: type "login" in the console and
-// the session is stored in data/session.json. PUBLIC_URL (the only egg
-// variable) and a few other environment variables override the file.
+// PUBLIC_URL (the only egg variable) and a few other environment variables
+// override the file.
 type Config struct {
 	Homeserver  string `yaml:"homeserver"`
 	AccessToken string `yaml:"access_token"`
@@ -29,6 +28,8 @@ type Config struct {
 	ShowQR    bool   `yaml:"show_qr"`
 
 	DataDir        string `yaml:"data_dir"`
+	TuwunelPath    string `yaml:"tuwunel_path"`
+	BridgePath     string `yaml:"bridge_path"`
 	DeviceName     string `yaml:"device_name"`
 	HideBridgeBots bool   `yaml:"hide_bridge_bots"`
 	Debug          bool   `yaml:"debug"`
@@ -41,9 +42,7 @@ type Config struct {
 }
 
 const configTemplate = `# OldBeep server configuration. Restart the server after editing.
-#
-# You normally don't need to touch this file: type "login you@email.com"
-# in the server console to sign in to Beeper.
+# You normally don't need to touch this file.
 
 # Address the iPhone connects to: your reverse proxy's HTTPS URL,
 # e.g. https://chat.example.com  (the "Public URL" on the Startup tab overrides this)
@@ -56,20 +55,18 @@ api_token: "%s"
 # Print the pairing QR code at startup (type "qr" in the console any time).
 show_qr: true
 
-# --- Advanced: sign in without the console wizard ---
-homeserver: https://matrix.beeper.com
-access_token: ""
-username: ""
-password: ""
-recovery_key: ""
-
-# --- Misc ---
+# --- Advanced ---
+# Programs the installer downloads.
+tuwunel_path: bin/tuwunel
+bridge_path: bin/mautrix-whatsapp
 # Leave empty to use the Pterodactyl allocation (SERVER_IP:SERVER_PORT).
 listen: ""
 data_dir: data
 device_name: OldBeep (iOS 6)
-hide_bridge_bots: true
 debug: false
+# Use an existing Matrix account instead of the built-in homeserver.
+homeserver: ""
+access_token: ""
 `
 
 func randomHex(n int) string {
@@ -101,10 +98,11 @@ func LoadConfig() (*Config, error) {
 		return nil, err
 	}
 	cfg := &Config{
-		Homeserver:     "https://matrix.beeper.com",
 		ShowQR:         true,
 		DataDir:        "data",
 		DeviceName:     "OldBeep (iOS 6)",
+		TuwunelPath:    "bin/tuwunel",
+		BridgePath:     "bin/mautrix-whatsapp",
 		HideBridgeBots: true,
 	}
 	if err = yaml.Unmarshal(data, cfg); err != nil {

@@ -5,9 +5,9 @@
         "update_url": "https://raw.githubusercontent.com/Goeroesmonk/beeper-ios6/main/pterodactyl/egg-oldbeep.json"
     },
     "exported_at": "2026-12-20T00:00:00+00:00",
-    "name": "OldBeep (Beeper for iOS 6)",
+    "name": "OldBeep (WhatsApp for iOS 6)",
     "author": "oldbeep@example.com",
-    "description": "Companion server for the OldBeep iOS 6 app. Start it, type \"login you@example.com\" in the console, enter the code Beeper emails you, then scan the QR code with the iPhone app. Put it behind an HTTPS reverse proxy and set the Public URL.",
+    "description": "Self-hosted WhatsApp for the OldBeep iOS 6 app. Runs a private Matrix homeserver (Tuwunel) and the mautrix-whatsapp bridge. Start it, scan the WhatsApp QR code shown in the console, then scan the pairing QR code with the iPhone app. Needs about 1 GB RAM. Put it behind an HTTPS reverse proxy and set the Public URL.",
     "features": null,
     "docker_images": {
         "Debian": "ghcr.io/parkervcp/yolks:debian"
@@ -22,7 +22,7 @@
     },
     "scripts": {
         "installation": {
-            "script": "#!/bin/bash\n# OldBeep installer: downloads the prebuilt server from GitHub Releases.\n# Reinstalling only replaces the program; config.yml and data/ are kept.\nset -e\ncd /mnt/server\ncase \"$(uname -m)\" in\n  x86_64|amd64) ARCH=amd64 ;;\n  aarch64|arm64) ARCH=arm64 ;;\n  *) echo \"Unsupported CPU: $(uname -m)\"; exit 1 ;;\nesac\nURL=\"https://github.com/Goeroesmonk/beeper-ios6/releases/latest/download/oldbeep-linux-${ARCH}\"\necho \"Downloading ${URL}\"\ncurl -fsSL --retry 3 -o oldbeep.new \"$URL\"\nchmod +x oldbeep.new\nmv -f oldbeep.new oldbeep\nmkdir -p data\necho 'OldBeep installed. Start the server and follow the instructions in the console.'\n",
+            "script": "#!/bin/bash\n# OldBeep installer: downloads OldBeep, the Tuwunel Matrix homeserver and the\n# mautrix-whatsapp bridge. Reinstalling updates them; config.yml and data/ are kept.\nset -e\napt-get update -qq && apt-get install -y -qq curl ca-certificates jq zstd > /dev/null\ncd /mnt/server\nmkdir -p bin data\ncase \"$(uname -m)\" in\n  x86_64|amd64) ARCH=amd64; TUW=\"x86_64-v1\" ;;\n  aarch64|arm64) ARCH=arm64; TUW=\"aarch64-v8\" ;;\n  *) echo \"Unsupported CPU: $(uname -m)\"; exit 1 ;;\nesac\nfetch() { echo \"Downloading $1\"; curl -fsSL --retry 3 -o \"$2\" \"$1\"; }\n\nfetch \"https://github.com/Goeroesmonk/beeper-ios6/releases/latest/download/oldbeep-linux-${ARCH}\" oldbeep.new\nfetch \"https://github.com/mautrix/whatsapp/releases/latest/download/mautrix-whatsapp-${ARCH}\" bin/mautrix-whatsapp.new\nTUW_URL=$(curl -fsSL https://api.github.com/repos/matrix-construct/tuwunel/releases/latest \\\n  | jq -r --arg a \"release-default-${TUW}-linux-gnu-tuwunel.zst\" '.assets[] | select(.name | endswith($a)) | .browser_download_url' | head -1)\n[ -n \"$TUW_URL\" ] || { echo \"Couldn't find a Tuwunel build for ${TUW}\"; exit 1; }\nfetch \"$TUW_URL\" bin/tuwunel.zst\nzstd -d -q -f bin/tuwunel.zst -o bin/tuwunel.new && rm -f bin/tuwunel.zst\n\nchmod +x oldbeep.new bin/mautrix-whatsapp.new bin/tuwunel.new\nmv -f oldbeep.new oldbeep\nmv -f bin/mautrix-whatsapp.new bin/mautrix-whatsapp\nmv -f bin/tuwunel.new bin/tuwunel\necho 'OldBeep installed. Start the server and follow the instructions in the console.'\n",
             "container": "ghcr.io/parkervcp/installers:debian",
             "entrypoint": "bash"
         }

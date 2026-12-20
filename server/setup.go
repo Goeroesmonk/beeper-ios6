@@ -4,18 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
 
-// Session is the Matrix login created by the console "login" wizard.
+// Session is OldBeep's Matrix login (the local account on the self-hosted homeserver).
 type Session struct {
 	Homeserver  string `json:"homeserver"`
 	UserID      string `json:"user_id"`
@@ -42,24 +40,7 @@ func saveSession(cfg *Config, s *Session) error {
 	return os.WriteFile(sessionPath(cfg), data, 0o600)
 }
 
-// --- Beeper email-code login ---
-//
-// This is the same flow Beeper's own Matrix adapter uses in its
-// get-access-token script (github.com/beeper/chat-adapter-matrix). It is not
-// a documented public API, so it may change.
-
-const beeperLoginAuth = "Bearer BEEPER-PRIVATE-API-PLEASE-DONT-USE"
-
 var httpClient = &http.Client{Timeout: 30 * time.Second}
-
-// beeperDomain turns https://matrix.beeper.com into beeper.com.
-func beeperDomain(homeserver string) string {
-	u, err := url.Parse(homeserver)
-	if err != nil || u.Host == "" {
-		return "beeper.com"
-	}
-	return strings.TrimPrefix(u.Hostname(), "matrix.")
-}
 
 type apiError struct {
 	Status  int
@@ -104,47 +85,4 @@ func postJSON(ctx context.Context, url, auth string, body, out any) error {
 		return json.Unmarshal(raw, out)
 	}
 	return nil
-}
-
-// beeperStartLogin emails a login code and returns the request ID.
-func beeperStartLogin(ctx context.Context, homeserver, email string) (string, error) {
-	api := "https://api." + beeperDomain(homeserver)
-	var start struct {
-		Request string `json:"request"`
-	}
-	if err := postJSON(ctx, api+"/user/login", beeperLoginAuth, struct{}{}, &start); err != nil {
-		return "", err
-	}
-	if start.Request == "" {
-		return "", errors.New("Beeper didn't return a login request")
-	}
-	err := postJSON(ctx, api+"/user/login/email", beeperLoginAuth, map[string]string{"request": start.Request, "email": email}, nil)
-	return start.Request, err
-}
-
-// beeperFinishLogin exchanges the emailed code for a Matrix session.
-func beeperFinishLogin(ctx context.Context, homeserver, request, code, deviceName string) (*Session, error) {
-	api := "https://api." + beeperDomain(homeserver)
-	var res struct {
-		Token string `json:"token"`
-	}
-	if err := postJSON(ctx, api+"/user/login/response", beeperLoginAuth,
-		map[string]string{"request": request, "response": code}, &res); err != nil {
-		return nil, err
-	}
-	var login struct {
-		AccessToken string `json:"access_token"`
-		UserID      string `json:"user_id"`
-		DeviceID    string `json:"device_id"`
-	}
-	err := postJSON(ctx, strings.TrimRight(homeserver, "/")+"/_matrix/client/v3/login", "", map[string]string{
-		"type":                        "org.matrix.login.jwt",
-		"token":                       res.Token,
-		"device_id":                   "OLDBEEP_" + strings.ToUpper(randomHex(4)),
-		"initial_device_display_name": deviceName,
-	}, &login)
-	if err != nil {
-		return nil, err
-	}
-	return &Session{Homeserver: homeserver, UserID: login.UserID, DeviceID: login.DeviceID, AccessToken: login.AccessToken}, nil
 }

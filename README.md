@@ -1,66 +1,66 @@
-# OldBeep — Beeper (and WhatsApp) on iOS 6
+# OldBeep — WhatsApp on iOS 6
 
-OldBeep lets a jailbroken iPhone on iOS 6 read and send your Beeper chats,
-including WhatsApp chats bridged through Beeper.
+OldBeep lets a jailbroken iPhone on iOS 6 read and send your WhatsApp chats.
+It's fully self-hosted: no Beeper account and no third-party service, just
+your own server.
 
 ```
-iPhone (iOS 6) ──HTTPS──▶ reverse proxy ──▶ OldBeep server ──Matrix + E2EE──▶ Beeper
-  OldBeep.app            (Caddy / nginx)      (Pterodactyl)                  (WhatsApp, …)
+iPhone (iOS 6) ──HTTPS──▶ reverse proxy ──▶ OldBeep ──▶ Tuwunel (private Matrix server)
+  OldBeep.app            (Caddy / nginx)      │                 ▲
+                                              └──▶ mautrix-whatsapp ──▶ WhatsApp
 ```
 
-The phone does nothing heavy. The **server** signs in to Beeper, handles
-end-to-end encryption, and converts media to formats iOS 6 can show. The
-**app** is a small native UIKit client.
+One Pterodactyl server runs everything. OldBeep starts and watches the
+programs below and writes all their configuration itself:
+
+- **[Tuwunel](https://github.com/matrix-construct/tuwunel)**: a lightweight
+  Matrix homeserver, private and with federation off.
+- **[mautrix-whatsapp](https://github.com/mautrix/whatsapp)**: links to your
+  WhatsApp as a "linked device", like WhatsApp Web.
+- **OldBeep**: turns your chats into a tiny API the iOS 6 app can use, and
+  converts media (WebP → JPEG, Opus → AAC).
 
 | Folder | What it is |
 | --- | --- |
-| `server/` | Go server (pure Go → one static binary) |
-| `pterodactyl/` | Pterodactyl egg that downloads and runs the server |
+| `server/` | OldBeep server (Go, one static binary) |
+| `pterodactyl/` | Pterodactyl egg that downloads and runs everything |
 | `ios/` | Theos project for the iOS 6 app (Objective-C, ARC, armv7/armv7s) |
 
-## Setup in 4 steps
+## Setup
 
-### 1. Install the server (Pterodactyl)
+### 1. Install (Pterodactyl)
 
 1. **Admin → Nests → Import Egg** and choose `pterodactyl/egg-oldbeep.json`.
-   The egg has an update URL, so the Panel can pull new versions of it.
-   Installing downloads the prebuilt server from the latest GitHub Release.
-2. Create a server with the egg and give it a port. There's only one optional
-   setting: **Public URL** (see step 3).
-3. Start the server.
+   The egg has an update URL, so the Panel can pull newer versions.
+2. Create a server with the egg: **at least 1 GB RAM** and 2 GB disk, plus
+   one port.
+3. The installer downloads OldBeep, Tuwunel and mautrix-whatsapp. To update
+   them later, click **Reinstall**; your config and data are kept.
 
-### 2. Sign in to Beeper, in the console
+### 2. Link WhatsApp
 
-```
-login you@example.com
-123456                      ← the code Beeper emails you
-recovery EsTx xxxx xxxx …   ← your Beeper recovery key (Settings → Security)
-```
+Start the server. On first start the console shows a QR code. On your phone,
+open **WhatsApp → Settings → Linked devices → Link a device** and scan it.
+The code refreshes about every 20 seconds.
 
-That's it. The server saves its session in `data/session.json` and prints the
-pairing QR code. The recovery key is optional but recommended: it verifies
-the session and restores keys so older encrypted messages can be read. The key
-is used once and isn't stored.
+Once linked, your chats sync in and the console shows the **iPhone pairing
+QR code**.
 
-Other console commands: `qr` (show the QR code again), `status`, `logout`
-(signs out and wipes local data), `help`.
+Console commands: `whatsapp` (link again), `qr` (iPhone pairing code),
+`status`, `unlink`, `help`.
 
-> Sign-in uses the same email-code flow as Beeper's own Matrix adapter
-> ([beeper/chat-adapter-matrix](https://github.com/beeper/chat-adapter-matrix)).
-> It isn't a documented public API and could change.
+### 3. HTTPS reverse proxy
 
-### 3. Put it behind an HTTPS reverse proxy
-
-The server speaks plain HTTP; HTTPS comes from a reverse proxy in front of it.
-Point the proxy at the server's port, then set the egg's **Public URL** to the
-proxy address (e.g. `https://chat.example.com`) and restart, so the QR code
-contains the right address.
+OldBeep speaks plain HTTP; HTTPS comes from a reverse proxy in front of it.
+Point the proxy at the server's port, set the egg's **Public URL** to the
+proxy address (e.g. `https://chat.example.com`), and restart so the pairing
+QR code contains it.
 
 iOS 6 only supports **AES-CBC** cipher suites (no AES-GCM or ChaCha20), and
-the app's long-polls take up to ~55 s. So keep CBC suites enabled and set a
-read timeout of at least 90 s.
+the app's update requests stay open for up to ~55 s. So keep CBC suites
+enabled and set a read timeout of at least 90 s.
 
-**Caddy**: its defaults already include an iOS 6-compatible suite:
+**Caddy** (its defaults include an iOS 6-compatible suite):
 
 ```
 chat.example.com {
@@ -97,39 +97,24 @@ but the pairing token then travels unencrypted.
 
 ### 4. Pair the iPhone
 
-Open OldBeep, tap **Scan QR code**, and point it at the QR code in the console
-(or at `data/pair.png` in the File Manager). Anyone with that QR code can
+Open OldBeep, tap **Scan QR code**, and point it at the pairing code in the
+console (or `data/pair.png` in the File Manager). Anyone with that code can
 read your chats, so treat it like a password. To unpair every phone, change
 `api_token` in `config.yml` and restart.
 
-## Configuration file
+## Files on the server
 
-On first start the server creates `config.yml` with comments. You normally
-don't need to edit it. It contains:
+| Path | |
+| --- | --- |
+| `config.yml` | OldBeep settings, created on first start (rarely needs edits) |
+| `data/stack/` | Tuwunel database and bridge config (generated, don't edit) |
+| `data/stack/whatsapp/whatsapp.db` | the WhatsApp link: delete it to start over |
+| `data/oldbeep.db` | chat cache for the app |
 
-| Key | Default | |
-| --- | --- | --- |
-| `public_url` | empty → this server's IP:port over HTTP | overridden by the egg's Public URL |
-| `api_token` | random, generated | pairing secret (inside the QR code) |
-| `show_qr` | `true` | print the QR code at startup |
-| `homeserver` | `https://matrix.beeper.com` | |
-| `access_token` / `username` / `password` / `recovery_key` | empty | advanced: sign in without the console wizard |
-| `listen` | empty → `SERVER_IP:SERVER_PORT` | |
-| `data_dir` | `data` | database, encryption keys, media cache |
-| `device_name`, `hide_bridge_bots`, `debug` | | |
-
-The encryption store's key is generated separately in `data/pickle.key`, so
-editing `config.yml` can't lock you out of your encryption keys.
-
-### Running it outside Pterodactyl
-
-```sh
-cd server
-CGO_ENABLED=0 go build -o oldbeep .
-./oldbeep          # then type: login you@example.com
-```
-
-Voice notes are converted from Opus to AAC if `ffmpeg` is on the PATH.
+`config.yml` keys: `public_url`, `api_token`, `show_qr`, and advanced ones:
+`tuwunel_path`, `bridge_path`, `listen`, `data_dir`, `device_name`, `debug`.
+To use an existing Matrix account and bridge instead of the built-in ones,
+set `homeserver` and `access_token`.
 
 ## Build the iOS 6 app
 
@@ -170,19 +155,22 @@ link in Safari on the phone.
 - Chat list with unread badges, search, pull to refresh
 - Conversations with bubbles, sender names in groups, replies, edits and deletions
 - Send text, replies (long-press a message) and photos
-- Photos and stickers (WebP → JPEG), zoomable viewer; video and voice notes
+- Photos and stickers, zoomable viewer; video and voice notes
+- Messages you send from your real phone show up as yours
 - Live updates via long polling; QR-code pairing
 
 ## Limitations
 
 - No push notifications. Messages arrive while the app is open.
-- Messages from before the server's first sign-in need the recovery key (and
-  Beeper's key backup) to decrypt.
+- WhatsApp unlinks a linked device after about 14 days without your phone
+  coming online, the same as WhatsApp Web.
+- History: the bridge imports the last ~50 messages per chat when you link.
 - The iOS app hasn't been compiled or run on a device yet. Expect a round of
   fixes the first time it's built.
 
 ## Status
 
-- Server: builds, unit tests pass, and it starts up and waits for `login`
-  correctly. Sign-in against real Beeper hasn't been tested yet.
+- Server: builds, unit tests pass, and the bridge config edits were checked
+  against the bridge framework's real example config. The full stack
+  (Tuwunel + bridge + WhatsApp linking) hasn't been run end-to-end yet.
 - iOS app: written but **not yet compiled**.

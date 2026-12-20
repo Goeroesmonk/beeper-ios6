@@ -116,12 +116,28 @@ func (b *Bridge) Start(ctx context.Context) error {
 	syncer.OnEventType(event.StateRoomAvatar, b.onRoomAvatar)
 	syncer.OnEventType(event.StateCreate, b.onCreate)
 
-	go b.setupRecovery(ctx, b.recoveryKey)
+	if b.recoveryKey != "" {
+		go b.setupRecovery(ctx, b.recoveryKey)
+	}
 	go b.syncLoop(ctx)
 	return nil
 }
 
 func (b *Bridge) syncLoop(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if b.synced.Load() {
+					b.fillMissingNames(ctx)
+				}
+			}
+		}
+	}()
 	for ctx.Err() == nil {
 		err := b.cli.SyncWithContext(ctx)
 		if ctx.Err() != nil {
@@ -253,6 +269,15 @@ func (b *Bridge) onSync(ctx context.Context, resp *mautrix.RespSync, since strin
 		if since == "" || room.Timeline.Limited {
 			b.store.SetPrevBatchIfEmpty(roomID.String(), room.Timeline.PrevBatch)
 		}
+	}
+	// Accept invites: on the private homeserver these only come from the
+	// WhatsApp bridge (new chats, groups).
+	for roomID := range resp.Rooms.Invite {
+		go func(r id.RoomID) {
+			if _, err := b.cli.JoinRoomByID(context.Background(), r); err != nil {
+				b.log.Warn().Err(err).Stringer("room", r).Msg("Couldn't accept invite")
+			}
+		}(roomID)
 	}
 	for roomID := range resp.Rooms.Leave {
 		b.store.SetRoomHidden(roomID.String(), true)
@@ -432,11 +457,18 @@ func (b *Bridge) fillMissingNames(ctx context.Context) {
 			continue
 		}
 		var names []string
+		onlyBots := true
 		for _, u := range members {
 			if u == b.cli.UserID || (b.cfg.HideBridgeBots && isBridgeBot(u)) {
 				continue
 			}
+			onlyBots = false
 			names = append(names, b.displayName(roomID, u))
+		}
+		if onlyBots && len(members) > 1 && b.cfg.HideBridgeBots {
+			// The bridge's management room: not a real chat.
+			b.store.SetRoomHidden(rid, true)
+			continue
 		}
 		sort.Strings(names)
 		if len(names) > 4 {
@@ -449,8 +481,8 @@ func (b *Bridge) fillMissingNames(ctx context.Context) {
 }
 
 func isBridgeBot(u id.UserID) bool {
-	local, server, _ := u.Parse()
-	return strings.HasSuffix(local, "bot") && (server == "beeper.local" || strings.HasSuffix(server, "beeper.com"))
+	local, _, _ := u.Parse()
+	return strings.HasSuffix(local, "bot") || local == "oldbeep_service"
 }
 
 // Backfill fetches older history for a room from the homeserver.
