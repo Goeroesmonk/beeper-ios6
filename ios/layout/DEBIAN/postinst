@@ -1,0 +1,6 @@
+#!/bin/sh
+# Make SpringBoard pick up /Applications/OldBeep.app (iOS 6 needs uicache as mobile).
+if [ -x /usr/bin/uicache ]; then
+  su mobile -c /usr/bin/uicache >/dev/null 2>&1 || /usr/bin/uicache >/dev/null 2>&1
+fi
+exit 0

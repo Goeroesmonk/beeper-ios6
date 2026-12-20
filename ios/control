@@ -2,8 +2,8 @@ Package: com.oldbeep.app
 Name: OldBeep
 Version: 0.1.0
 Architecture: iphoneos-arm
-Description: Beeper (and WhatsApp through Beeper) for iOS 6, via the OldBeep companion server.
+Description: WhatsApp for iOS 6, via the OldBeep companion server.
 Maintainer: OldBeep
 Author: OldBeep
 Section: Social
-Depends: firmware (>= 6.0)
+Depends: firmware (>= 6.0), uikittools
