@@ -14,7 +14,7 @@ include $(THEOS)/makefiles/common.mk
 
 APPLICATION_NAME = OldBeep
 OldBeep_FILES = $(wildcard Sources/*.m)
-OldBeep_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore Security MediaPlayer MobileCoreServices
+OldBeep_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore Security MediaPlayer
 OldBeep_CFLAGS = -fobjc-arc -ISources -Wno-deprecated-declarations
 
 # QR scanning: drop the ZBar iPhone SDK into vendor/ZBarSDK (see README).

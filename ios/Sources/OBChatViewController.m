@@ -3,7 +3,6 @@
 #import "OBImageViewController.h"
 #import "OBClient.h"
 #import <MediaPlayer/MediaPlayer.h>
-#import <MobileCoreServices/MobileCoreServices.h>
 #import <QuartzCore/QuartzCore.h>
 
 static const CGFloat kBarH = 44;
@@ -320,7 +319,7 @@ static const CGFloat kBarH = 44;
     if (![UIImagePickerController isSourceTypeAvailable:src]) return;
     UIImagePickerController *picker = [[UIImagePickerController alloc] init];
     picker.sourceType = src;
-    picker.mediaTypes = @[ (NSString *)kUTTypeImage ];
+    picker.mediaTypes = @[ @"public.image" ]; // kUTTypeImage, without importing MobileCoreServices
     picker.delegate = self;
     [self presentViewController:picker animated:YES completion:nil];
 }
