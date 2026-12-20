@@ -21,6 +21,8 @@ OldBeep_CFLAGS = -fobjc-arc -ISources -Wno-deprecated-declarations
 # they are in Foundation. A flat namespace lets dyld find each symbol in
 # whichever loaded library has it, so the binary runs on iOS 6.
 OldBeep_LDFLAGS += -Wl,-flat_namespace
+# Lets the app use the keychain when installed outside the App Store.
+OldBeep_CODESIGN_FLAGS = -Sentitlements.plist
 
 # QR scanning: drop the ZBar iPhone SDK into vendor/ZBarSDK (see README).
 # Without it the app still builds; you just type the server and token in.

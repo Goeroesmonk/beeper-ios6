@@ -43,23 +43,42 @@ static NSMutableDictionary *OBKeychainQuery(void) {
                (__bridge id)kSecAttrAccount: @"api" } mutableCopy];
 }
 
+// Jailbreak installs signed without a keychain entitlement can't use the
+// keychain, so the token also lives in the app's own (sandboxed) defaults.
+static NSString *const kTokenDefaultsKey = @"OBToken";
+
 static NSString *OBKeychainGet(void) {
     NSMutableDictionary *q = OBKeychainQuery();
     q[(__bridge id)kSecReturnData] = @YES;
     q[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
     CFTypeRef result = NULL;
-    if (SecItemCopyMatching((__bridge CFDictionaryRef)q, &result) != errSecSuccess || !result) return nil;
-    NSData *data = (__bridge_transfer NSData *)result;
-    return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    if (SecItemCopyMatching((__bridge CFDictionaryRef)q, &result) == errSecSuccess && result) {
+        NSData *data = (__bridge_transfer NSData *)result;
+        NSString *token = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        if (token.length) return token;
+    }
+    return [[NSUserDefaults standardUserDefaults] stringForKey:kTokenDefaultsKey];
 }
 
 static void OBKeychainSet(NSString *value) {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     NSMutableDictionary *q = OBKeychainQuery();
     SecItemDelete((__bridge CFDictionaryRef)q);
-    if (!value) return;
+    if (!value) {
+        [defaults removeObjectForKey:kTokenDefaultsKey];
+        [defaults synchronize];
+        return;
+    }
     q[(__bridge id)kSecValueData] = [value dataUsingEncoding:NSUTF8StringEncoding];
     q[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlock;
-    SecItemAdd((__bridge CFDictionaryRef)q, NULL);
+    OSStatus st = SecItemAdd((__bridge CFDictionaryRef)q, NULL);
+    if (st == errSecSuccess) {
+        [defaults removeObjectForKey:kTokenDefaultsKey];
+    } else {
+        NSLog(@"OldBeep: keychain unavailable (%d), saving token in app settings", (int)st);
+        [defaults setObject:value forKey:kTokenDefaultsKey];
+    }
+    [defaults synchronize];
 }
 
 #pragma mark -
