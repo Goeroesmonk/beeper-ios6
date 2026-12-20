@@ -1,0 +1,17 @@
+# server
+server/data/
+server/oldbeep
+server/oldbeep.exe
+oldbeep-linux-*
+*.env
+*.db
+*.db-wal
+*.db-shm
+pair.png
+
+# theos
+ios/.theos/
+ios/packages/
+ios/obj/
+ios/vendor/ZBarSDK/
+.DS_Store
