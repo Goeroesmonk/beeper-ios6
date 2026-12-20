@@ -17,6 +17,10 @@ APPLICATION_NAME = OldBeep
 OldBeep_FILES = $(wildcard Sources/*.m)
 OldBeep_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore Security MediaPlayer
 OldBeep_CFLAGS = -fobjc-arc -ISources -Wno-deprecated-declarations
+# The 10.3 SDK says classes like NSHTTPURLResponse live in CFNetwork; on iOS 6
+# they are in Foundation. A flat namespace lets dyld find each symbol in
+# whichever loaded library has it, so the binary runs on iOS 6.
+OldBeep_LDFLAGS += -Wl,-flat_namespace
 
 # QR scanning: drop the ZBar iPhone SDK into vendor/ZBarSDK (see README).
 # Without it the app still builds; you just type the server and token in.
