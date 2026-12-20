@@ -37,25 +37,30 @@ type Bridge struct {
 	verified       atomic.Bool
 	backupRestored atomic.Bool
 	lastSyncError  atomic.Value
+	recoveryKey    string
 }
 
-func NewBridge(cfg *Config, store *Store, log zerolog.Logger) (*Bridge, error) {
-	cli, err := mautrix.NewClient(cfg.Homeserver, "", cfg.AccessToken)
+func NewBridge(cfg *Config, sess *Session, store *Store, log zerolog.Logger) (*Bridge, error) {
+	hs, token := cfg.Homeserver, ""
+	if sess != nil {
+		hs, token = sess.Homeserver, sess.AccessToken
+	}
+	cli, err := mautrix.NewClient(hs, "", token)
 	if err != nil {
 		return nil, err
 	}
 	cli.Log = log.With().Str("component", "matrix").Logger()
-	b := &Bridge{cfg: cfg, log: log, cli: cli, store: store}
+	b := &Bridge{cfg: cfg, log: log, cli: cli, store: store, recoveryKey: cfg.RecoveryKey}
 	b.lastSyncError.Store("")
 	return b, nil
 }
 
 func (b *Bridge) Start(ctx context.Context) error {
 	cfg := b.cfg
-	if cfg.AccessToken != "" {
+	if b.cli.AccessToken != "" {
 		who, err := b.cli.Whoami(ctx)
 		if err != nil {
-			return fmt.Errorf("access token rejected by %s: %w", cfg.Homeserver, err)
+			return fmt.Errorf("Beeper rejected the saved login (type 'logout' then 'login' again): %w", err)
 		}
 		b.cli.UserID = who.UserID
 		b.cli.DeviceID = who.DeviceID
@@ -87,7 +92,7 @@ func (b *Bridge) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if cfg.AccessToken == "" {
+	if b.cli.AccessToken == "" {
 		helper.LoginAs = &mautrix.ReqLogin{
 			Type:                     mautrix.AuthTypePassword,
 			Identifier:               mautrix.UserIdentifier{Type: mautrix.IdentifierTypeUser, User: cfg.Username},
@@ -111,7 +116,7 @@ func (b *Bridge) Start(ctx context.Context) error {
 	syncer.OnEventType(event.StateRoomAvatar, b.onRoomAvatar)
 	syncer.OnEventType(event.StateCreate, b.onCreate)
 
-	go b.setupRecovery(ctx)
+	go b.setupRecovery(ctx, b.recoveryKey)
 	go b.syncLoop(ctx)
 	return nil
 }
@@ -137,16 +142,25 @@ func (b *Bridge) syncLoop(ctx context.Context) {
 // setupRecovery uses the Beeper/Element recovery key to (1) cross-sign this
 // device so other clients trust it and (2) restore old message keys from the
 // server-side key backup so history decrypts.
-func (b *Bridge) setupRecovery(ctx context.Context) {
-	key := strings.TrimSpace(b.cfg.RecoveryKey)
+func (b *Bridge) setupRecovery(ctx context.Context, key string) {
+	key = strings.TrimSpace(key)
 	if key == "" {
-		b.log.Warn().Msg("RECOVERY_KEY not set: older encrypted messages won't decrypt and other devices may show this session as unverified")
+		if !b.verified.Load() && b.store.KVGet("verified") == "" {
+			b.log.Warn().Msg("No recovery key yet: type 'recovery <your Beeper recovery key>' in the console so older messages decrypt")
+		} else {
+			b.verified.Store(true)
+		}
 		return
 	}
 	sum := sha256.Sum256([]byte(key + "|" + b.cli.DeviceID.String()))
 	marker := hex.EncodeToString(sum[:8])
 	mach := b.crypto.Machine()
 
+	if b.store.KVGet("backup") == marker {
+		b.verified.Store(true)
+		b.backupRestored.Store(true)
+		return
+	}
 	if b.store.KVGet("verified") == marker {
 		b.verified.Store(true)
 	} else if err := mach.VerifyWithRecoveryKey(ctx, key); err != nil {
@@ -188,7 +202,8 @@ func (b *Bridge) setupRecovery(ctx context.Context) {
 		return
 	}
 	b.backupRestored.Store(true)
-	b.log.Info().Str("version", string(version)).Msg("Key backup restored")
+	b.store.KVSet("backup", marker)
+	b.log.Info().Str("version", string(version)).Msg("Key backup restored — older messages will now decrypt")
 	b.retryUndecryptable(ctx, "", 2000)
 }
 

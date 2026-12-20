@@ -2,12 +2,12 @@
     "_comment": "DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO",
     "meta": {
         "version": "PTDL_v2",
-        "update_url": null
+        "update_url": "https://raw.githubusercontent.com/Goeroesmonk/beeper-ios6/main/pterodactyl/egg-oldbeep.json"
     },
     "exported_at": "2026-12-20T00:00:00+00:00",
     "name": "OldBeep (Beeper for iOS 6)",
     "author": "oldbeep@example.com",
-    "description": "Companion server for the OldBeep iOS 6 app. Logs in to Beeper (Matrix), decrypts your chats and serves a tiny API an iPhone running iOS 6 can use. Pair the phone by scanning the QR code shown in the console.",
+    "description": "Companion server for the OldBeep iOS 6 app. Start it, type \"login you@example.com\" in the console, enter the code Beeper emails you, then scan the QR code with the iPhone app. Put it behind an HTTPS reverse proxy and set the Public URL.",
     "features": null,
     "docker_images": {
         "Debian": "ghcr.io/parkervcp/yolks:debian"
@@ -22,130 +22,20 @@
     },
     "scripts": {
         "installation": {
-            "script": "#!/bin/bash\n# OldBeep install script: builds the server from source.\nset -e\napt-get update -qq && apt-get install -y -qq git ca-certificates > /dev/null\nmkdir -p /mnt/server/data\ncd /tmp\nrm -rf src\ngit clone --depth 1 --branch \"${GIT_BRANCH:-main}\" \"${GIT_REPO:-https://github.com/Goeroesmonk/beeper-ios6.git}\" src\ncd src/server\nexport GOTOOLCHAIN=auto CGO_ENABLED=0\ngo build -trimpath -ldflags='-s -w' -o /mnt/server/oldbeep .\nchmod +x /mnt/server/oldbeep\necho 'OldBeep installed. Fill in the variables on the Startup tab, then start the server.'\n",
+            "script": "#!/bin/bash\n# OldBeep installer: builds the server from GitHub.\n# Reinstalling only replaces the program; config.yml and data/ are kept.\nset -e\napt-get update -qq && apt-get install -y -qq git ca-certificates > /dev/null\ncd /tmp && rm -rf src\ngit clone --depth 1 https://github.com/Goeroesmonk/beeper-ios6.git src\ncd src/server\nexport GOTOOLCHAIN=auto CGO_ENABLED=0\ngo build -trimpath -ldflags='-s -w' -o /mnt/server/oldbeep .\nchmod +x /mnt/server/oldbeep\necho 'OldBeep installed. Start the server and follow the instructions in the console.'\n",
             "container": "golang:1.26-bookworm",
             "entrypoint": "bash"
         }
     },
     "variables": [
         {
-            "name": "Homeserver",
-            "description": "Matrix homeserver URL. For Beeper this is https://matrix.beeper.com",
-            "env_variable": "HOMESERVER",
-            "default_value": "https://matrix.beeper.com",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "required|url",
-            "field_type": "text"
-        },
-        {
-            "name": "Matrix access token",
-            "description": "Access token for your Beeper/Matrix account (see README). Leave empty to use username + password instead.",
-            "env_variable": "ACCESS_TOKEN",
-            "default_value": "",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "nullable|string",
-            "field_type": "text"
-        },
-        {
-            "name": "Matrix username",
-            "description": "Only needed if you don't use an access token.",
-            "env_variable": "MATRIX_USER",
-            "default_value": "",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "nullable|string",
-            "field_type": "text"
-        },
-        {
-            "name": "Matrix password",
-            "description": "Only needed if you don't use an access token.",
-            "env_variable": "MATRIX_PASSWORD",
-            "default_value": "",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "nullable|string",
-            "field_type": "text"
-        },
-        {
-            "name": "Recovery key",
-            "description": "Your Beeper recovery key (Settings > Security). Verifies this session and restores keys so old encrypted messages can be read.",
-            "env_variable": "RECOVERY_KEY",
-            "default_value": "",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "nullable|string",
-            "field_type": "text"
-        },
-        {
-            "name": "App pairing token",
-            "description": "Random secret the iPhone app uses to log in to this server. It is inside the pairing QR code. At least 12 characters.",
-            "env_variable": "API_TOKEN",
-            "default_value": "",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "required|string|min:12",
-            "field_type": "text"
-        },
-        {
             "name": "Public URL",
-            "description": "How the phone reaches this server, e.g. https://chat.example.com:25565. Leave empty to use the allocation IP and port.",
+            "description": "The HTTPS address of your reverse proxy that the iPhone connects to, e.g. https://chat.example.com. Leave empty to use this server's IP and port (plain HTTP, only for testing).",
             "env_variable": "PUBLIC_URL",
             "default_value": "",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "nullable|string",
-            "field_type": "text"
-        },
-        {
-            "name": "TLS certificate file",
-            "description": "Path (inside the server folder) to a PEM certificate, e.g. data/fullchain.pem. Leave empty for plain HTTP (not recommended over the internet).",
-            "env_variable": "TLS_CERT",
-            "default_value": "",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "nullable|string",
-            "field_type": "text"
-        },
-        {
-            "name": "TLS key file",
-            "description": "Path to the PEM private key, e.g. data/privkey.pem",
-            "env_variable": "TLS_KEY",
-            "default_value": "",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "nullable|string",
-            "field_type": "text"
-        },
-        {
-            "name": "Data directory",
-            "description": "Where the database, encryption keys and media cache are kept.",
-            "env_variable": "DATA_DIR",
-            "default_value": "/home/container/data",
-            "user_viewable": true,
-            "user_editable": false,
-            "rules": "required|string",
-            "field_type": "text"
-        },
-        {
-            "name": "Git repository",
-            "description": "Source repo the installer builds from.",
-            "env_variable": "GIT_REPO",
-            "default_value": "https://github.com/Goeroesmonk/beeper-ios6.git",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "required|string",
-            "field_type": "text"
-        },
-        {
-            "name": "Git branch",
-            "description": "Branch to build.",
-            "env_variable": "GIT_BRANCH",
-            "default_value": "main",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "required|string",
+            "rules": "nullable|string|max:255",
             "field_type": "text"
         }
     ]

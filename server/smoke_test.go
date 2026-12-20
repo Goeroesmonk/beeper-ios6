@@ -39,9 +39,29 @@ func TestImageAndPairing(t *testing.T) {
 	if !ok { t.Fatal("convert") }
 	cfg, _, _ := image.DecodeConfig(bytes.NewReader(out))
 	if cfg.Width != 320 || cfg.Height != 160 { t.Fatalf("%dx%d", cfg.Width, cfg.Height) }
-	p := pairingURL(&Config{ListenAddr: "0.0.0.0:8443", APIToken: "secret token&x"}, true)
+	p := pairingURL(&Config{ListenAddr: "0.0.0.0:8443", APIToken: "secret token&x", PublicURL: "chat.example.com"})
 	u, _ := url.Parse(p)
-	if u.Scheme != "oldbeep" || u.Query().Get("t") != "secret token&x" { t.Fatal(p) }
+	if u.Scheme != "oldbeep" || u.Query().Get("t") != "secret token&x" || u.Query().Get("u") != "https://chat.example.com" { t.Fatal(p) }
 	t.Log(p)
 	if stripReplyFallback("> <@a> hi\n> there\n\nreal") != "real" { t.Fatal("fallback") }
+}
+
+func TestConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yml")
+	t.Setenv("CONFIG_FILE", path)
+	t.Setenv("DATA_DIR", filepath.Join(dir, "data"))
+	t.Setenv("ACCESS_TOKEN", "")
+	if cfg, err := LoadConfig(); err != nil || cfg.AccessToken != "" {
+		t.Fatal("first start without login should succeed", err)
+	}
+	t.Setenv("ACCESS_TOKEN", "syt_abc")
+	t.Setenv("SERVER_PORT", "25565")
+	cfg, err := LoadConfig()
+	if err != nil { t.Fatal(err) }
+	if cfg.AccessToken != "syt_abc" || len(cfg.APIToken) != 48 || cfg.ListenAddr != "0.0.0.0:25565" || !cfg.ShowQR || cfg.Homeserver != "https://matrix.beeper.com" {
+		t.Fatalf("%+v", cfg)
+	}
+	cfg2, _ := LoadConfig()
+	if cfg2.PickleKey != cfg.PickleKey || cfg2.APIToken != cfg.APIToken { t.Fatal("secrets not stable") }
 }

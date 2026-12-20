@@ -8,12 +8,13 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 type API struct {
 	cfg    *Config
-	bridge *Bridge
+	bridge atomic.Pointer[Bridge] // nil until signed in to Beeper
 	store  *Store
 }
 
@@ -45,6 +46,10 @@ func (a *API) auth(next http.Handler) http.Handler {
 				writeJSON(w, 401, map[string]string{"error": "bad token"})
 				return
 			}
+			if a.bridge.Load() == nil {
+				writeJSON(w, 503, map[string]string{"error": "The server isn't signed in to Beeper yet. Type 'login you@example.com' in the server console."})
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -66,12 +71,12 @@ func intParam(r *http.Request, name string, def int) int {
 
 func (a *API) status(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
-		"user_id":         a.bridge.cli.UserID,
-		"device_id":       a.bridge.cli.DeviceID,
-		"synced":          a.bridge.synced.Load(),
-		"verified":        a.bridge.verified.Load(),
-		"backup_restored": a.bridge.backupRestored.Load(),
-		"sync_error":      a.bridge.lastSyncError.Load(),
+		"user_id":         a.bridge.Load().cli.UserID,
+		"device_id":       a.bridge.Load().cli.DeviceID,
+		"synced":          a.bridge.Load().synced.Load(),
+		"verified":        a.bridge.Load().verified.Load(),
+		"backup_restored": a.bridge.Load().backupRestored.Load(),
+		"sync_error":      a.bridge.Load().lastSyncError.Load(),
 		"seq":             a.store.CurrentSeq(),
 	})
 }
@@ -87,13 +92,13 @@ func (a *API) messages(w http.ResponseWriter, r *http.Request) {
 	limit := min(max(intParam(r, "limit", 30), 1), 100)
 	if a.store.CountBefore(room, before) < limit {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		if err := a.bridge.Backfill(ctx, room, limit); err != nil {
-			a.bridge.log.Warn().Err(err).Str("room", room).Msg("Backfill failed")
+		if err := a.bridge.Load().Backfill(ctx, room, limit); err != nil {
+			a.bridge.Load().log.Warn().Err(err).Str("room", room).Msg("Backfill failed")
 		}
 		cancel()
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	a.bridge.retryUndecryptable(ctx, room, 50)
+	a.bridge.Load().retryUndecryptable(ctx, room, 50)
 	cancel()
 	msgs := a.store.Messages(room, before, limit)
 	_, done := a.store.PrevBatch(room)
@@ -109,7 +114,7 @@ func (a *API) send(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "text required"})
 		return
 	}
-	evtID, err := a.bridge.SendText(r.Context(), r.PathValue("room"), req.Text, req.ReplyTo)
+	evtID, err := a.bridge.Load().SendText(r.Context(), r.PathValue("room"), req.Text, req.ReplyTo)
 	if err != nil {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
@@ -123,7 +128,7 @@ func (a *API) sendImage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "image body required"})
 		return
 	}
-	evtID, err := a.bridge.SendImage(r.Context(), r.PathValue("room"), data, r.URL.Query().Get("caption"))
+	evtID, err := a.bridge.Load().SendImage(r.Context(), r.PathValue("room"), data, r.URL.Query().Get("caption"))
 	if err != nil {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
@@ -132,7 +137,7 @@ func (a *API) sendImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) read(w http.ResponseWriter, r *http.Request) {
-	if err := a.bridge.MarkRead(r.Context(), r.PathValue("room")); err != nil {
+	if err := a.bridge.Load().MarkRead(r.Context(), r.PathValue("room")); err != nil {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
 	}
@@ -156,7 +161,7 @@ func (a *API) poll(w http.ResponseWriter, r *http.Request) {
 func (a *API) media(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	data, mime, name, err := a.bridge.FetchMedia(ctx, r.PathValue("event"), r.URL.Query().Get("thumb") == "1", intParam(r, "max", 640))
+	data, mime, name, err := a.bridge.Load().FetchMedia(ctx, r.PathValue("event"), r.URL.Query().Get("thumb") == "1", intParam(r, "max", 640))
 	if err != nil {
 		writeJSON(w, 404, map[string]string{"error": err.Error()})
 		return
