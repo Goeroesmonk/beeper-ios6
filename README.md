@@ -126,7 +126,7 @@ set `homeserver` and `access_token`.
 ## Build the iOS 6 app
 
 You need [Theos](https://theos.dev) on a Mac or Linux (WSL works too), plus an
-SDK that still contains armv7 stubs, such as **iPhoneOS9.3.sdk**, in
+SDK that still contains armv7 stubs, such as **iPhoneOS10.3.sdk**, in
 `$THEOS/sdks`.
 
 ```sh
@@ -156,7 +156,7 @@ link in Safari on the phone.
 
 - Modern Xcode (14+) dropped armv7. If the linker refuses armv7, try adding
   `OldBeep_LDFLAGS += -ld_classic`, or use the Linux Theos toolchain with
-  iPhoneOS9.3.sdk.
+  iPhoneOS10.3.sdk.
 - The app uses only iOS 5/6 APIs (`NSURLConnection`, `NSJSONSerialization`,
   `UIRefreshControl`, ARC) and frame-based layout.
 

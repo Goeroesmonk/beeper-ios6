@@ -1,6 +1,7 @@
 # OldBeep for iOS 6 — Theos build.
-# Needs an SDK that still ships armv7 stubs (e.g. iPhoneOS9.3.sdk in $THEOS/sdks).
-TARGET := iphone:clang:9.3:6.0
+# Needs an SDK that still ships armv7 stubs: iPhoneOS10.3.sdk (the last one)
+# in $THEOS/sdks. The 9.3 SDK doesn't link with current ld64 (liblaunch error).
+TARGET := iphone:clang:10.3:6.0
 # The ZBar SDK (QR scanner) only ships armv6/armv7 slices, so build armv7
 # alone when it's present; armv7 runs on every iOS 6 device.
 ifneq ($(wildcard vendor/ZBarSDK/libzbar.a),)
