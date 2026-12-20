@@ -138,7 +138,10 @@ make install THEOS_DEVICE_IP=<iphone-ip>    # via SSH (OpenSSH from Cydia)
 ### QR scanner (ZBar)
 
 iOS 6 has no built-in QR scanner, so the app uses the **ZBar iPhone SDK**
-(LGPL 2.1, not bundled here). Download it and copy it so that you have:
+(LGPL 2.1, not bundled here). Download
+[ZBarSDK-1.2.dmg](https://sourceforge.net/projects/zbar/files/iPhoneSDK/ZBarSDK-1.2.dmg/download)
+from SourceForge, open it (on Linux or Windows, 7-Zip can extract it), and
+copy its inner `ZBarSDK` folder so that you have:
 
 ```
 ios/vendor/ZBarSDK/libzbar.a
