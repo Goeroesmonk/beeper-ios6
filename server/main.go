@@ -18,7 +18,7 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
-const version = "0.3.1"
+const version = "0.3.2"
 
 type App struct {
 	cfg   *Config
@@ -124,7 +124,7 @@ func (a *App) boot() error {
 			fmt.Println(" code below.")
 			fmt.Println()
 			fmt.Println(" Can't scan? Type your number to get a code instead:")
-			fmt.Println("     whatsapp +31612345678")
+			fmt.Println("     whatsapp +<country code><number>   e.g. whatsapp +15551234567")
 			fmt.Println("==============================================================")
 			go a.linkWhatsApp("")
 			return nil
@@ -172,7 +172,7 @@ func (a *App) linkWhatsApp(phone string) {
 	a.showPairing(true)
 }
 
-// normalizePhone turns "+31 6 1234 5678" or "0031612345678" into "+31612345678".
+// normalizePhone turns "+1 (555) 123-4567" or "0015551234567" into "+15551234567".
 func normalizePhone(s string) (string, bool) {
 	var digits strings.Builder
 	for _, r := range s {
@@ -254,7 +254,7 @@ func (a *App) console() {
 		case "help", "?":
 			fmt.Println("Commands:")
 			fmt.Println("  whatsapp           link WhatsApp with a QR code")
-			fmt.Println("  whatsapp <number>  link WhatsApp with a code instead (e.g. whatsapp +31612345678)")
+			fmt.Println("  whatsapp <number>  link WhatsApp with a code instead (e.g. whatsapp +15551234567)")
 			fmt.Println("  qr                 show the iPhone pairing QR code and token")
 			fmt.Println("  status             show what's connected")
 			fmt.Println("  unlink             unlink WhatsApp from this server")
@@ -263,7 +263,7 @@ func (a *App) console() {
 			if strings.TrimSpace(arg) != "" {
 				var ok bool
 				if phone, ok = normalizePhone(arg); !ok {
-					fmt.Println("That doesn't look like a phone number. Use the full number with country code, e.g. whatsapp +31612345678")
+					fmt.Println("That doesn't look like a phone number. Use the full number with country code, e.g. whatsapp +15551234567")
 					continue
 				}
 				fmt.Printf("Asking WhatsApp for a link code for %s…\n", phone)

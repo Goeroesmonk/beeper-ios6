@@ -43,7 +43,7 @@ Start the server. On first start the console shows a QR code. On your phone,
 open **WhatsApp → Settings → Linked devices → Link a device** and scan it.
 The code refreshes about every 20 seconds.
 
-Can't scan? Type `whatsapp +31612345678` (your number, with country code)
+Can't scan? Type `whatsapp +<country code><number>`, e.g. `whatsapp +15551234567`,
 and the console shows an 8-character code. In WhatsApp, tap **Link with
 phone number instead** and enter it.
 
@@ -57,7 +57,8 @@ a code), `qr` (iPhone pairing QR plus server and token), `status`, `unlink`,
 ### 3. HTTPS reverse proxy
 
 OldBeep speaks plain HTTP; HTTPS comes from a reverse proxy in front of it.
-Point the proxy at the server's port, set the egg's **Public URL** to the
+Point the proxy at the server's port (`8080` in the examples below; use
+the port of your Pterodactyl allocation), set the egg's **Public URL** to the
 proxy address (e.g. `https://chat.example.com`), and restart so the pairing
 QR code contains it.
 
@@ -69,7 +70,7 @@ enabled and set a read timeout of at least 90 s.
 
 ```
 chat.example.com {
-    reverse_proxy 127.0.0.1:25565 {
+    reverse_proxy 127.0.0.1:8080 {
         transport http {
             read_timeout 90s
         }
@@ -90,7 +91,7 @@ server {
     client_max_body_size 25m;
 
     location / {
-        proxy_pass http://127.0.0.1:25565;
+        proxy_pass http://127.0.0.1:8080;
         proxy_read_timeout 90s;
         proxy_buffering off;
     }
@@ -124,7 +125,7 @@ set `homeserver` and `access_token`.
 
 ## Build the iOS 6 app
 
-You need [Theos](https://theos.dev) on the M2 MacBook (or Linux/WSL), plus an
+You need [Theos](https://theos.dev) on a Mac or Linux (WSL works too), plus an
 SDK that still contains armv7 stubs, such as **iPhoneOS9.3.sdk**, in
 `$THEOS/sdks`.
 
