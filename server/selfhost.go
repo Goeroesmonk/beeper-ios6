@@ -209,6 +209,11 @@ func (s *Stack) writeBridgeConfig(ctx context.Context) (string, error) {
 		{"database.uri", "file:whatsapp.db?_txlock=immediate"},
 		{"bridge.permissions", map[string]string{serverName: "user", myUserID: "admin"}},
 		{"bridge.private_chat_portal_meta", true},
+		// Unlinking an account deletes its chats, so a newly linked account
+		// starts with a clean chat list.
+		{"bridge.cleanup_on_logout.enabled", true},
+		{"bridge.cleanup_on_logout.manual", portalCleanup},
+		{"bridge.cleanup_on_logout.bad_credentials", portalCleanup},
 		{"provisioning.shared_secret", s.secrets.ProvisionSS},
 		{"double_puppet.secrets", map[string]string{serverName: "as_token:" + s.secrets.OldBeepAS}},
 		{"backfill.enabled", true},
@@ -407,9 +412,9 @@ func (s *Stack) provision(ctx context.Context, method, path string, body, out an
 }
 
 type loginStep struct {
-	LoginID      string `json:"login_id"`
-	Type         string `json:"type"`
-	StepID       string `json:"step_id"`
+	LoginID      string          `json:"login_id"`
+	Type         string          `json:"type"`
+	StepID       string          `json:"step_id"`
 	Instructions json.RawMessage `json:"instructions"`
 	Display      *struct {
 		Type string `json:"type"`
@@ -484,15 +489,26 @@ func (s *Stack) LinkWhatsApp(ctx context.Context, phone string, show func(kind, 
 	}
 }
 
-func (s *Stack) UnlinkWhatsApp(ctx context.Context) error {
+var portalCleanup = map[string]string{
+	"private": "delete", "relayed": "delete", "shared_no_users": "delete", "shared_has_users": "delete",
+}
+
+// UnlinkWhatsApp logs out every linked WhatsApp account except keep.
+// It returns how many accounts it logged out.
+func (s *Stack) UnlinkWhatsApp(ctx context.Context, keep string) (int, error) {
 	ids, err := s.WhatsAppLogins(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
+	n := 0
 	for _, id := range ids {
-		if err = s.provision(ctx, http.MethodPost, "/logout/"+url.PathEscape(id), nil, nil); err != nil {
-			return err
+		if id == keep {
+			continue
 		}
+		if err = s.provision(ctx, http.MethodPost, "/logout/"+url.PathEscape(id), nil, nil); err != nil {
+			return n, err
+		}
+		n++
 	}
-	return nil
+	return n, nil
 }

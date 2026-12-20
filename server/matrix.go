@@ -294,6 +294,27 @@ func (b *Bridge) onSync(ctx context.Context, resp *mautrix.RespSync, since strin
 	return true
 }
 
+// LeaveAllChats leaves and forgets every room the account is in, so chats of
+// an unlinked WhatsApp account don't come back, and clears the app's cache.
+func (b *Bridge) LeaveAllChats(ctx context.Context) (int, error) {
+	resp, err := b.cli.JoinedRooms(ctx)
+	if err != nil {
+		b.store.ClearChats()
+		return 0, err
+	}
+	n := 0
+	for _, roomID := range resp.JoinedRooms {
+		if _, err := b.cli.LeaveRoom(ctx, roomID); err != nil {
+			b.log.Debug().Err(err).Stringer("room", roomID).Msg("Couldn't leave room")
+			continue
+		}
+		_, _ = b.cli.ForgetRoom(ctx, roomID)
+		n++
+	}
+	b.store.ClearChats()
+	return n, nil
+}
+
 func (b *Bridge) onRoomName(ctx context.Context, evt *event.Event) {
 	if c := evt.Content.AsRoomName(); c != nil {
 		b.store.SetRoomName(evt.RoomID.String(), c.Name)

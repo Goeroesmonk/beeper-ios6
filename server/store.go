@@ -27,7 +27,7 @@ type Chat struct {
 	LastTS   int64  `json:"last_ts"`
 	LastText string `json:"last_text"`
 	Unread   int    `json:"unread"`
-	Hidden   bool   `json:"-"`
+	Hidden   bool   `json:"hidden,omitempty"`
 	Seq      int64  `json:"seq"`
 }
 
@@ -186,6 +186,14 @@ func (s *Store) SetRoomAvatar(roomID, avatar string) {
 func (s *Store) SetRoomHidden(roomID string, hidden bool) {
 	s.ensureRoom(roomID)
 	s.db.Exec("UPDATE rooms SET hidden=?, seq=? WHERE id=?", hidden, s.next(), roomID)
+	s.notify()
+}
+
+// ClearChats hides every chat and drops its cached messages, e.g. after
+// WhatsApp is unlinked. The app removes hidden chats on its next poll.
+func (s *Store) ClearChats() {
+	s.db.Exec("DELETE FROM messages")
+	s.db.Exec("UPDATE rooms SET hidden=1, seq=?", s.next())
 	s.notify()
 }
 

@@ -146,3 +146,24 @@ func TestNormalizePhone(t *testing.T) {
 		t.Error("accepted junk")
 	}
 }
+
+func TestClearChats(t *testing.T) {
+	s, err := OpenStore(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.db.Close() })
+	s.PutMessage(&Message{EventID: "$1", RoomID: "!old:x", Sender: "@a:x", TS: 1000, Kind: "text", Body: "old", live: true})
+	before := s.CurrentSeq()
+	s.ClearChats()
+	if n := len(s.Chats(50)); n != 0 {
+		t.Fatalf("Chats after ClearChats = %d, want 0", n)
+	}
+	changed := s.ChatsSince(before)
+	if len(changed) != 1 || !changed[0].Hidden {
+		t.Fatalf("ChatsSince should report the chat as hidden, got %+v", changed)
+	}
+	if m := s.Messages("!old:x", 0, 50); len(m) != 0 {
+		t.Fatalf("messages should be gone, got %d", len(m))
+	}
+}

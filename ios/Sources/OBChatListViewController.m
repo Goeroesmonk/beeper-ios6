@@ -68,8 +68,14 @@
         NSUInteger idx = [self.chats indexOfObjectPassingTest:^BOOL(NSDictionary *c, NSUInteger i, BOOL *stop) {
             return [c[@"id"] isEqualToString:chat[@"id"]];
         }];
-        if (idx != NSNotFound) [self.chats replaceObjectAtIndex:idx withObject:chat];
-        else [self.chats addObject:chat];
+        if ([chat[@"hidden"] boolValue]) {
+            // Left, removed, or from an unlinked WhatsApp account.
+            if (idx != NSNotFound) [self.chats removeObjectAtIndex:idx];
+        } else if (idx != NSNotFound) {
+            [self.chats replaceObjectAtIndex:idx withObject:chat];
+        } else {
+            [self.chats addObject:chat];
+        }
     }
     [self.chats sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
         long long x = [a[@"last_ts"] longLongValue], y = [b[@"last_ts"] longLongValue];

@@ -18,7 +18,7 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
-const version = "0.3.2"
+const version = "0.3.3"
 
 type App struct {
 	cfg   *Config
@@ -168,6 +168,15 @@ func (a *App) linkWhatsApp(phone string) {
 		fmt.Println("WhatsApp linking stopped:", err, "- type 'whatsapp' to try again.")
 		return
 	}
+	if id != "" {
+		uctx, ucancel := context.WithTimeout(a.ctx, 30*time.Second)
+		if n, err := a.stack.UnlinkWhatsApp(uctx, id); err != nil {
+			a.log.Warn().Err(err).Msg("Couldn't unlink the previous WhatsApp account")
+		} else if n > 0 {
+			fmt.Println("Unlinked the previous WhatsApp account; its chats are being removed.")
+		}
+		ucancel()
+	}
 	fmt.Printf("\nWhatsApp linked (%s). Your chats are being synced.\n", id)
 	a.showPairing(true)
 }
@@ -315,9 +324,16 @@ func (a *App) cmdUnlink() {
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
 	defer cancel()
-	if err := a.stack.UnlinkWhatsApp(ctx); err != nil {
+	if _, err := a.stack.UnlinkWhatsApp(ctx, ""); err != nil {
 		fmt.Println("Couldn't unlink:", err)
 		return
+	}
+	if b := a.api.bridge.Load(); b != nil {
+		n, err := b.LeaveAllChats(ctx)
+		if err != nil {
+			a.log.Warn().Err(err).Msg("Couldn't leave every old chat")
+		}
+		fmt.Printf("Removed %d old chats.\n", n)
 	}
 	fmt.Println("WhatsApp unlinked. Type 'whatsapp' to link again.")
 }
