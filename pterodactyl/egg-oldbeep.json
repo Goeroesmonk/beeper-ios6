@@ -22,8 +22,8 @@
     },
     "scripts": {
         "installation": {
-            "script": "#!/bin/bash\n# OldBeep installer: builds the server from GitHub.\n# Reinstalling only replaces the program; config.yml and data/ are kept.\nset -e\napt-get update -qq && apt-get install -y -qq git ca-certificates > /dev/null\ncd /tmp && rm -rf src\ngit clone --depth 1 https://github.com/Goeroesmonk/beeper-ios6.git src\ncd src/server\nexport GOTOOLCHAIN=auto CGO_ENABLED=0\ngo build -trimpath -ldflags='-s -w' -o /mnt/server/oldbeep .\nchmod +x /mnt/server/oldbeep\necho 'OldBeep installed. Start the server and follow the instructions in the console.'\n",
-            "container": "golang:1.26-bookworm",
+            "script": "#!/bin/bash\n# OldBeep installer: downloads the prebuilt server from GitHub Releases.\n# Reinstalling only replaces the program; config.yml and data/ are kept.\nset -e\ncd /mnt/server\ncase \"$(uname -m)\" in\n  x86_64|amd64) ARCH=amd64 ;;\n  aarch64|arm64) ARCH=arm64 ;;\n  *) echo \"Unsupported CPU: $(uname -m)\"; exit 1 ;;\nesac\nURL=\"https://github.com/Goeroesmonk/beeper-ios6/releases/latest/download/oldbeep-linux-${ARCH}\"\necho \"Downloading ${URL}\"\ncurl -fsSL --retry 3 -o oldbeep.new \"$URL\"\nchmod +x oldbeep.new\nmv -f oldbeep.new oldbeep\nmkdir -p data\necho 'OldBeep installed. Start the server and follow the instructions in the console.'\n",
+            "container": "ghcr.io/parkervcp/installers:debian",
             "entrypoint": "bash"
         }
     },

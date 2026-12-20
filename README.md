@@ -15,7 +15,7 @@ end-to-end encryption, and converts media to formats iOS 6 can show. The
 | Folder | What it is |
 | --- | --- |
 | `server/` | Go server (pure Go → one static binary) |
-| `pterodactyl/` | Pterodactyl egg that builds and runs the server |
+| `pterodactyl/` | Pterodactyl egg that downloads and runs the server |
 | `ios/` | Theos project for the iOS 6 app (Objective-C, ARC, armv7/armv7s) |
 
 ## Setup in 4 steps
@@ -24,6 +24,7 @@ end-to-end encryption, and converts media to formats iOS 6 can show. The
 
 1. **Admin → Nests → Import Egg** and choose `pterodactyl/egg-oldbeep.json`.
    The egg has an update URL, so the Panel can pull new versions of it.
+   Installing downloads the prebuilt server from the latest GitHub Release.
 2. Create a server with the egg and give it a port. There's only one optional
    setting: **Public URL** (see step 3).
 3. Start the server.
