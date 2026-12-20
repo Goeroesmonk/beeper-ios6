@@ -135,3 +135,14 @@ func TestYAMLEditsAndTuwunelConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizePhone(t *testing.T) {
+	for in, want := range map[string]string{"+31 6 1234 5678": "+31612345678", "0031612345678": "+31612345678", "+1 (555) 123-4567": "+15551234567"} {
+		if got, ok := normalizePhone(in); !ok || got != want {
+			t.Errorf("%q → %q", in, got)
+		}
+	}
+	if _, ok := normalizePhone("hello"); ok {
+		t.Error("accepted junk")
+	}
+}

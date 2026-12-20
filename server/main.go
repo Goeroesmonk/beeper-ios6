@@ -18,7 +18,7 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
-const version = "0.3.0"
+const version = "0.3.1"
 
 type App struct {
 	cfg   *Config
@@ -121,9 +121,12 @@ func (a *App) boot() error {
 			fmt.Println("==============================================================")
 			fmt.Println(" WhatsApp isn't linked yet. On your phone open WhatsApp →")
 			fmt.Println(" Settings → Linked devices → Link a device, and scan the QR")
-			fmt.Println(" code below. (Type 'whatsapp' to show a new one any time.)")
+			fmt.Println(" code below.")
+			fmt.Println()
+			fmt.Println(" Can't scan? Type your number to get a code instead:")
+			fmt.Println("     whatsapp +31612345678")
 			fmt.Println("==============================================================")
-			go a.linkWhatsApp()
+			go a.linkWhatsApp("")
 			return nil
 		} else if err != nil {
 			a.log.Warn().Err(err).Msg("Couldn't ask the bridge for its WhatsApp login")
@@ -133,22 +136,33 @@ func (a *App) boot() error {
 	return nil
 }
 
-func (a *App) linkWhatsApp() {
+func (a *App) linkWhatsApp(phone string) {
 	if a.stack == nil {
 		fmt.Println("Not using the built-in WhatsApp bridge.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Minute)
 	defer cancel()
-	id, err := a.stack.LinkWhatsApp(ctx, func(code string) {
-		qr, err := qrcode.New(code, qrcode.Low)
+	id, err := a.stack.LinkWhatsApp(ctx, phone, func(kind, data string) {
+		fmt.Println()
+		if kind == "code" {
+			fmt.Println("==============================================================")
+			fmt.Printf(" Your WhatsApp link code:   %s\n", data)
+			fmt.Println()
+			fmt.Println(" On your phone: WhatsApp → Settings → Linked devices →")
+			fmt.Println(" Link a device → \"Link with phone number instead\", and")
+			fmt.Println(" type the code above.")
+			fmt.Println("==============================================================")
+			return
+		}
+		qr, err := qrcode.New(data, qrcode.Low)
 		if err != nil {
 			fmt.Println("Couldn't draw the QR code:", err)
 			return
 		}
-		fmt.Println()
 		fmt.Println("Scan with WhatsApp → Linked devices → Link a device (refreshes every ~20s):")
 		fmt.Println(qr.ToSmallString(true))
+		fmt.Println("Can't scan it? Type  whatsapp <your phone number>  to get a code instead.")
 	})
 	if err != nil {
 		fmt.Println("WhatsApp linking stopped:", err, "- type 'whatsapp' to try again.")
@@ -156,6 +170,21 @@ func (a *App) linkWhatsApp() {
 	}
 	fmt.Printf("\nWhatsApp linked (%s). Your chats are being synced.\n", id)
 	a.showPairing(true)
+}
+
+// normalizePhone turns "+31 6 1234 5678" or "0031612345678" into "+31612345678".
+func normalizePhone(s string) (string, bool) {
+	var digits strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			digits.WriteRune(r)
+		}
+	}
+	d := strings.TrimPrefix(digits.String(), "00")
+	if len(d) < 8 || len(d) > 15 {
+		return "", false
+	}
+	return "+" + d, true
 }
 
 // pairingURL builds the oldbeep:// link the iOS app reads from the QR code.
@@ -203,7 +232,10 @@ func (a *App) showPairing(force bool) {
 	fmt.Println()
 	fmt.Println("iPhone pairing: scan this with OldBeep (Connect → Scan QR code):")
 	fmt.Println(qr.ToSmallString(true))
-	fmt.Printf("Server: %s   (also saved as %s)\n", server, pngPath)
+	fmt.Println("Or type it in the app (Connect → Enter manually):")
+	fmt.Printf("  Server: %s\n", server)
+	fmt.Printf("  Token:  %s\n", a.cfg.APIToken)
+	fmt.Printf("(QR also saved as %s. Keep the token secret.)\n", pngPath)
 	if strings.HasPrefix(server, "http://") {
 		fmt.Println("Tip: put this behind an HTTPS reverse proxy and set the Public URL on the Startup tab.")
 	}
@@ -214,17 +246,29 @@ func (a *App) showPairing(force bool) {
 func (a *App) console() {
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
-		cmd := strings.ToLower(strings.TrimSpace(sc.Text()))
+		line := strings.TrimSpace(sc.Text())
+		cmd, arg, _ := strings.Cut(line, " ")
+		cmd = strings.ToLower(cmd)
 		switch cmd {
 		case "":
 		case "help", "?":
 			fmt.Println("Commands:")
-			fmt.Println("  whatsapp   link WhatsApp (shows a QR code to scan with WhatsApp)")
-			fmt.Println("  qr         show the iPhone pairing QR code")
-			fmt.Println("  status     show what's connected")
-			fmt.Println("  unlink     unlink WhatsApp from this server")
+			fmt.Println("  whatsapp           link WhatsApp with a QR code")
+			fmt.Println("  whatsapp <number>  link WhatsApp with a code instead (e.g. whatsapp +31612345678)")
+			fmt.Println("  qr                 show the iPhone pairing QR code and token")
+			fmt.Println("  status             show what's connected")
+			fmt.Println("  unlink             unlink WhatsApp from this server")
 		case "whatsapp", "link":
-			go a.linkWhatsApp()
+			phone := ""
+			if strings.TrimSpace(arg) != "" {
+				var ok bool
+				if phone, ok = normalizePhone(arg); !ok {
+					fmt.Println("That doesn't look like a phone number. Use the full number with country code, e.g. whatsapp +31612345678")
+					continue
+				}
+				fmt.Printf("Asking WhatsApp for a link code for %s…\n", phone)
+			}
+			go a.linkWhatsApp(phone)
 		case "qr", "pair":
 			a.showPairing(true)
 		case "status":

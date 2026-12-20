@@ -43,11 +43,16 @@ Start the server. On first start the console shows a QR code. On your phone,
 open **WhatsApp → Settings → Linked devices → Link a device** and scan it.
 The code refreshes about every 20 seconds.
 
+Can't scan? Type `whatsapp +31612345678` (your number, with country code)
+and the console shows an 8-character code. In WhatsApp, tap **Link with
+phone number instead** and enter it.
+
 Once linked, your chats sync in and the console shows the **iPhone pairing
 QR code**.
 
-Console commands: `whatsapp` (link again), `qr` (iPhone pairing code),
-`status`, `unlink`, `help`.
+Console commands: `whatsapp` (link with QR), `whatsapp <number>` (link with
+a code), `qr` (iPhone pairing QR plus server and token), `status`, `unlink`,
+`help`.
 
 ### 3. HTTPS reverse proxy
 
@@ -98,7 +103,8 @@ but the pairing token then travels unencrypted.
 ### 4. Pair the iPhone
 
 Open OldBeep, tap **Scan QR code**, and point it at the pairing code in the
-console (or `data/pair.png` in the File Manager). Anyone with that code can
+console (or `data/pair.png` in the File Manager). The console also prints
+the server address and token under the QR code, for typing them in instead. Anyone with that code can
 read your chats, so treat it like a password. To unpair every phone, change
 `api_token` in `config.yml` and restart.
 

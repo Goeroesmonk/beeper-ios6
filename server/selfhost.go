@@ -366,7 +366,7 @@ func (s *Stack) ensureAccount(ctx context.Context) (*Session, error) {
 
 // --- WhatsApp linking via the bridge's provisioning API ---
 
-func (s *Stack) provision(ctx context.Context, method, path string, out any) error {
+func (s *Stack) provision(ctx context.Context, method, path string, body, out any) error {
 	u := provisionAPI + path
 	if strings.Contains(u, "?") {
 		u += "&"
@@ -374,7 +374,11 @@ func (s *Stack) provision(ctx context.Context, method, path string, out any) err
 		u += "?"
 	}
 	u += "user_id=" + url.QueryEscape(myUserID)
-	req, err := http.NewRequestWithContext(ctx, method, u, bytes.NewReader([]byte("{}")))
+	if body == nil {
+		body = struct{}{}
+	}
+	payload, _ := json.Marshal(body)
+	req, err := http.NewRequestWithContext(ctx, method, u, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
@@ -420,25 +424,33 @@ func (s *Stack) WhatsAppLogins(ctx context.Context) ([]string, error) {
 	var r struct {
 		LoginIDs []string `json:"login_ids"`
 	}
-	err := s.provision(ctx, http.MethodGet, "/logins", &r)
+	err := s.provision(ctx, http.MethodGet, "/logins", nil, &r)
 	return r.LoginIDs, err
 }
 
 var linkMu sync.Mutex
 
-// LinkWhatsApp runs the QR login, calling show for every new QR code
-// (WhatsApp rotates them about every 20 seconds).
-func (s *Stack) LinkWhatsApp(ctx context.Context, show func(qr string)) (string, error) {
+// LinkWhatsApp links a WhatsApp account. With phone == "" it uses the QR
+// flow and calls show("qr", data) for every new QR code (WhatsApp rotates
+// them about every 20 seconds). With a phone number it uses WhatsApp's
+// "link with phone number" flow and calls show("code", "ABCD-EFGH").
+func (s *Stack) LinkWhatsApp(ctx context.Context, phone string, show func(kind, data string)) (string, error) {
 	if !linkMu.TryLock() {
-		return "", errors.New("already linking — scan the QR code above")
+		return "", errors.New("a link is already in progress — finish it or wait for it to time out")
 	}
 	defer linkMu.Unlock()
+	flow := "qr"
+	if phone != "" {
+		flow = "phone"
+	}
 	var step loginStep
-	if err := s.provision(ctx, http.MethodPost, "/login/start/qr", &step); err != nil {
+	if err := s.provision(ctx, http.MethodPost, "/login/start/"+flow, nil, &step); err != nil {
 		return "", err
 	}
 	loginID := step.LoginID
 	for {
+		var next loginStep
+		var err error
 		switch step.Type {
 		case "complete":
 			id := ""
@@ -446,23 +458,29 @@ func (s *Stack) LinkWhatsApp(ctx context.Context, show func(qr string)) (string,
 				id = step.Complete.UserLoginID
 			}
 			return id, nil
+		case "user_input":
+			if phone == "" {
+				return "", errors.New("the bridge asked for input the console can't give")
+			}
+			err = s.provision(ctx, http.MethodPost,
+				fmt.Sprintf("/login/step/%s/%s/user_input", url.PathEscape(loginID), url.PathEscape(step.StepID)),
+				map[string]string{"phone_number": phone}, &next)
 		case "display_and_wait":
 			if step.Display != nil && step.Display.Data != "" {
-				show(step.Display.Data)
+				show(step.Display.Type, step.Display.Data)
 			}
-			next := loginStep{}
-			err := s.provision(ctx, http.MethodPost,
-				fmt.Sprintf("/login/step/%s/%s/display_and_wait", url.PathEscape(loginID), url.PathEscape(step.StepID)), &next)
-			if err != nil {
-				return "", err
-			}
-			if next.LoginID == "" {
-				next.LoginID = loginID
-			}
-			step = next
+			err = s.provision(ctx, http.MethodPost,
+				fmt.Sprintf("/login/step/%s/%s/display_and_wait", url.PathEscape(loginID), url.PathEscape(step.StepID)), nil, &next)
 		default:
-			return "", fmt.Errorf("unexpected login step %q: %s", step.Type, string(step.Instructions))
+			return "", fmt.Errorf("WhatsApp asked for a step OldBeep can't do here (%s); try the other link method", step.Type)
 		}
+		if err != nil {
+			return "", err
+		}
+		if next.LoginID == "" {
+			next.LoginID = loginID
+		}
+		step = next
 	}
 }
 
@@ -472,7 +490,7 @@ func (s *Stack) UnlinkWhatsApp(ctx context.Context) error {
 		return err
 	}
 	for _, id := range ids {
-		if err = s.provision(ctx, http.MethodPost, "/logout/"+url.PathEscape(id), nil); err != nil {
+		if err = s.provision(ctx, http.MethodPost, "/logout/"+url.PathEscape(id), nil, nil); err != nil {
 			return err
 		}
 	}
